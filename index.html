@@ -29,6 +29,18 @@
   .item .go{display:inline-flex;align-items:center;gap:8px;margin-top:18px;font-size:12px;letter-spacing:.2em;color:var(--ink)}
   .item .go::after{content:"";width:28px;height:1px;background:var(--ink);transition:width .3s}
   .item:hover .go::after{width:44px}
+  .people{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-18px 0 30px}
+  .people[hidden]{display:none}
+  .people .lbl{font-size:12px;letter-spacing:.24em;color:var(--muted);margin-right:6px}
+  .tag{font:inherit;font-size:13px;line-height:1.5;letter-spacing:.04em;padding:5px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.5);color:var(--ink);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+  .tag small{font-size:11px;opacity:.6;margin-left:5px}
+  .tag:hover,.tag.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .result{font-size:13px;letter-spacing:.06em;color:var(--muted);margin:-12px 0 20px}
+  .result:empty{display:none}
+  .item .who{margin-top:14px;font-size:12px;line-height:1.9;color:var(--muted)}
+  .item .who b{font-weight:500;color:var(--ink);margin-right:8px}
+  .item .who span{margin-right:8px}
+  .item .who span.hit{color:var(--accent);font-weight:500}
   footer{padding:20px 7vw;font-size:12px;letter-spacing:.1em;color:var(--muted)}
   @media (max-width:760px){header{padding:16px 20px}header .logo{height:26px}header .sep,header .name{display:none}main{padding:4vh 20px 8vh}.item{padding:22px 20px 20px}.sub{margin-bottom:28px}}
 </style>
@@ -39,6 +51,8 @@
   <div class="eyebrow">PORTFOLIO</div>
   <h1>建築作品集</h1>
   <p class="sub">每一件作品都是可以用手指或滾輪慢慢看的 3D 導覽。點選案子後往下捲動，鏡頭會帶你走過設計裡被仔細安排的細節。</p>
+  <div class="people" id="people" hidden><span class="lbl">依人員</span></div>
+  <div class="result" id="result"></div>
   <div class="grid" id="grid"></div>
 </main>
 <footer>© 艸引子聯合建築師事務所</footer>
@@ -48,18 +62,57 @@ const PROJECTS = [
   { folder: 'example-1', title: '範例', desc: '此案為範例檔案' },
   { folder: 'house-042', title: '南投民間鄉小住宅', desc: '尚未有說明' },
 ];
-const grid = document.getElementById('grid');
-PROJECTS.forEach((p, i) => {
-  const a = document.createElement('a');
-  a.className = 'item';
-  a.href = p.folder + '/';
-  const no = document.createElement('div'); no.className = 'no'; no.textContent = String(i + 1).padStart(2, '0');
-  const h2 = document.createElement('h2'); h2.textContent = p.title;
-  const d = document.createElement('p'); d.textContent = p.desc || '';
-  const go = document.createElement('span'); go.className = 'go'; go.textContent = '進入導覽';
-  a.append(no, h2, d, go);
-  grid.appendChild(a);
-});
+// lead＝主持設計、team＝執行團隊（人名陣列，由編輯器「發佈到網站」依案件資訊卡片寫入）；網址 ?person=名字 會直接篩出這個人的作品
+const grid = document.getElementById('grid'), peopleEl = document.getElementById('people'), resultEl = document.getElementById('result');
+const whoOf = p => [...new Set([...(p.lead || []), ...(p.team || [])])];
+const count = new Map();
+PROJECTS.forEach(p => whoOf(p).forEach(n => count.set(n, (count.get(n) || 0) + 1)));
+let person = new URLSearchParams(location.search).get('person') || '';
+function setPerson(n) {
+  person = n === person ? '' : n;
+  const u = new URL(location.href);
+  if (person) u.searchParams.set('person', person); else u.searchParams.delete('person');
+  history.replaceState(null, '', u);
+  render();
+}
+function tag(text, n, on, click) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'tag' + (on ? ' on' : ''); b.textContent = text;
+  if (n) { const c = document.createElement('small'); c.textContent = n; b.appendChild(c); }
+  b.addEventListener('click', click);
+  return b;
+}
+function render() {
+  peopleEl.hidden = !count.size && !person;
+  peopleEl.querySelectorAll('.tag').forEach(x => x.remove());
+  peopleEl.appendChild(tag('全部', 0, !person, () => setPerson(person)));
+  [...count.keys()].sort((a, b) => count.get(b) - count.get(a) || a.localeCompare(b, 'zh-Hant')).forEach(n => peopleEl.appendChild(tag(n, count.get(n), n === person, () => setPerson(n))));
+  grid.textContent = '';
+  let shown = 0;
+  PROJECTS.forEach((p, i) => {
+    if (person && !whoOf(p).includes(person)) return;
+    shown++;
+    const a = document.createElement('a');
+    a.className = 'item';
+    a.href = p.folder + '/';
+    const no = document.createElement('div'); no.className = 'no'; no.textContent = String(i + 1).padStart(2, '0');
+    const h2 = document.createElement('h2'); h2.textContent = p.title;
+    const d = document.createElement('p'); d.textContent = p.desc || '';
+    a.append(no, h2, d);
+    for (const [label, list] of [['主持設計', p.lead || []], ['執行團隊', p.team || []]]) {
+      if (!list.length) continue;
+      const w = document.createElement('div'); w.className = 'who';
+      const b = document.createElement('b'); b.textContent = label; w.appendChild(b);
+      list.forEach(n => { const sp = document.createElement('span'); sp.textContent = n; if (n === person) sp.className = 'hit'; w.appendChild(sp); });
+      a.appendChild(w);
+    }
+    const go = document.createElement('span'); go.className = 'go'; go.textContent = '進入導覽';
+    a.appendChild(go);
+    grid.appendChild(a);
+  });
+  resultEl.textContent = person ? (shown ? `${person} 參與的作品，共 ${shown} 件` : `目前沒有 ${person} 參與的作品`) : '';
+}
+render();
 </script>
 </body>
 </html>
